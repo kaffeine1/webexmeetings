@@ -36,6 +36,7 @@ $string['webexmeetings:view'] = 'Visualizzare Riunione Webex';
 $string['webexmeetings:viewattendance'] = 'Visualizzare report presenze';
 $string['webexmeetings:exportattendance'] = 'Esportare dati presenze';
 $string['webexmeetings:managemeeting'] = 'Gestire impostazioni riunione';
+$string['webexmeetings:startmeeting'] = 'Avviare riunioni come organizzatore';
 $string['webexmeetings:syncattendance'] = 'Sincronizzare presenze da Webex';
 $string['webexmeetings:deleteattendance'] = 'Eliminare record presenze';
 
@@ -223,5 +224,5 @@ $string['recordingdisclaimeraccept'] = 'OK, accedi all\'aula';
 $string['meetingscheduleended'] = 'Orario della riunione terminato';
 $string['meetingaccessclosed'] = 'Accesso alla riunione chiuso';
 $string['meetingaccessended'] = 'L\'orario di fine previsto per questa attivita e trascorso. Non e piu possibile accedere o avviare la riunione da Faddy. I report delle presenze restano disponibili.';
-$string['startmeetingnotallowed'] = 'Solo un amministratore Moodle o il delegato Webex autorizzato che puo gestire questa attivita puo avviarla come organizzatore.';
+$string['startmeetingnotallowed'] = 'Per avviare questa attivita come organizzatore occorre il permesso di avvio delle riunioni o la delega Webex, oltre ai permessi di visualizzazione e gestione dell\'attivita.';
 $string['startmeetingunavailable'] = 'Impossibile ottenere il link organizzatore. Verifica il collegamento Webex, l\'organizzatore della riunione e le regole di accesso del sito, poi riprova.';

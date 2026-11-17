@@ -85,6 +85,17 @@ $capabilities = array(
         )
     ),
 
+    // Ability to start a meeting using the shared organiser identity, without managing OAuth.
+    'mod/webexmeetings:startmeeting' => array(
+        'riskbitmask' => RISK_CONFIG,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => array(
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW
+        )
+    ),
+
     // Ability to sync attendance data from Webex
     'mod/webexmeetings:syncattendance' => array(
         'riskbitmask' => RISK_CONFIG,

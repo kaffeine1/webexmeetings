@@ -1,5 +1,43 @@
 # Webex Local Validation
 
+## Organiser Permission
+
+`manager-start.spec.ts` uses a separate, disposable Moodle laboratory.
+Set `WEBEX_MANAGER_QA_FIXTURE` to a private JSON file containing `baseURL`,
+`users` and `cms`. The URL must be localhost. `users` contains synthetic
+`manager`, `administrator`, `delegate`, `teacher`, `student`, `blocked`,
+`tutor`, `presenter`, `trainer`, `scientific`, `moderator`, `expert`, `staff`,
+`viewer` and `outsider`
+accounts, each with `username` and `password`. `cms` contains the course
+module IDs `open`, `expired` and `disclaimer` (notice enabled for assignees).
+The blocked manager must have startmeeting explicitly prohibited.
+The teacher is an editingteacher, not the configured Webex delegate.
+Assignment roles use the editingteacher archetype, except staff (manager).
+The viewer is a non-editing teacher. The outsider is an editingteacher in
+a different course and a student in the tested course. Both must be denied.
+The manager has the
+standard manager archetype but no site:config permission or Webex delegation.
+
+The laboratory must replace the Webex API class with a test-only double
+whose get_start_link increments a private counter and returns
+`https://example.webex.com/qa-host`. The spec intercepts that exact URL;
+all other external browser traffic is blocked. The local `/qa-state.php`
+fixture returns `calls` and `configurationUnchanged`, comparing plugin
+configuration with its seeded snapshot. These laboratory endpoints and
+the API double must never be installed on gsetest or production.
+
+Assertions cover the organiser button and controller for manager, admin,
+delegate, course assignment roles, student and prohibited manager; POST, sesskey,
+expiry and recording confirmation remain mandatory. Desktop and mobile
+screenshots are saved for the manager. Native `meeting_host_test.php`
+also verifies core capability registration and preservation of settings
+and existing meeting data during the version upgrade.
+
+This is local validation with a simulated provider, not a real Webex
+meeting, a gsetest acceptance test or a Sen6 GUI result.
+
+## Recording And Attendance
+
 The spec runs only against synthetic fixtures on localhost. It must not run
 against gsetest or production: the manual matching scenario changes test data.
 

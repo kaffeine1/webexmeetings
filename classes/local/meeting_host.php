@@ -11,7 +11,8 @@ final class meeting_host {
     /** @return bool Whether the current user may launch this activity as host. */
     public static function can_start(\context_module $context): bool {
         $config = oauth::configuration();
-        return ($config->auth_method ?? '') === 'oauth' && oauth::can_connect() &&
+        return ($config->auth_method ?? '') === 'oauth' &&
+            (has_capability('mod/webexmeetings:startmeeting', $context) || oauth::can_connect()) &&
             has_capability('mod/webexmeetings:view', $context) &&
             has_capability('mod/webexmeetings:managemeeting', $context);
     }

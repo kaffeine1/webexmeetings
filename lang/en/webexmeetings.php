@@ -36,6 +36,7 @@ $string['webexmeetings:view'] = 'View Webex Meeting';
 $string['webexmeetings:viewattendance'] = 'View attendance report';
 $string['webexmeetings:exportattendance'] = 'Export attendance data';
 $string['webexmeetings:managemeeting'] = 'Manage meeting settings';
+$string['webexmeetings:startmeeting'] = 'Start meetings as organiser';
 $string['webexmeetings:syncattendance'] = 'Sync attendance from Webex';
 $string['webexmeetings:deleteattendance'] = 'Delete attendance records';
 
@@ -223,5 +224,5 @@ $string['recordingdisclaimeraccept'] = 'OK, enter the room';
 $string['meetingscheduleended'] = 'Scheduled meeting time ended';
 $string['meetingaccessclosed'] = 'Meeting access closed';
 $string['meetingaccessended'] = 'The scheduled end time of this activity has passed. Entry and organiser launch are no longer available from Faddy. Attendance reports remain available.';
-$string['startmeetingnotallowed'] = 'Only a Moodle administrator or authorised Webex delegate who can manage this activity may start it as organiser.';
+$string['startmeetingnotallowed'] = 'Starting this activity as organiser requires permission to start meetings, or Webex delegation, and permission to view and manage the activity.';
 $string['startmeetingunavailable'] = 'Unable to obtain the organiser link. Check the Webex connection, meeting host and site access policies, then try again.';

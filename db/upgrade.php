@@ -55,5 +55,9 @@ function xmldb_webexmeetings_upgrade($oldversion) {
         // Personal entry is opt-in; existing credentials, meetings and attendance stay unchanged.
         upgrade_mod_savepoint(true, 2026110501, 'webexmeetings');
     }
+    if ($oldversion < 2026111700) {
+        // Core registers the dedicated host capability; OAuth configuration is unchanged.
+        upgrade_mod_savepoint(true, 2026111700, 'webexmeetings');
+    }
     return true;
 }
