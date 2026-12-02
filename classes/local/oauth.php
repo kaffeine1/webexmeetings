@@ -335,7 +335,7 @@ class oauth {
      * Fixed-destination HTTPS transport. Protected for HTTP test doubles.
      *
      * @param array $params Form parameters, including secrets.
-     * @return array HTTP status and body, never logged.
+     * @return array HTTP status, body and headers. Never log the raw response.
      */
     protected function transport(
         #[\SensitiveParameter]
@@ -350,7 +350,7 @@ class oauth {
             'CURLOPT_CONNECTTIMEOUT' => 10, 'CURLOPT_TIMEOUT' => 20,
             'CURLOPT_SSL_VERIFYPEER' => true, 'CURLOPT_SSL_VERIFYHOST' => 2,
         ]);
-        return [(int)($curl->get_info()['http_code'] ?? 0), $body];
+        return [(int)($curl->get_info()['http_code'] ?? 0), $body, $curl->getResponse()];
     }
 
     /** @param array $params OAuth request. @param bool $initial Is this the initial exchange? @return \stdClass */
@@ -360,10 +360,15 @@ class oauth {
         bool $initial = false
     ): \stdClass {
         try {
-            [$status, $body] = $this->transport($params);
+            $response = $this->transport($params);
+            [$status, $body] = $response;
         } catch (\Throwable $e) {
             // Transport exceptions can contain request bodies: never pass them to the UI or task logs.
             throw new \moodle_exception('oauthrequestfailed', self::COMPONENT);
+        }
+        if ($status === 403) {
+            $sensitive = array_intersect_key($params, array_flip(['code', 'client_secret', 'refresh_token', 'code_verifier']));
+            webex_diagnostics::log_forbidden('POST /v1/access_token', $body, $response[2] ?? [], $sensitive);
         }
         $tokens = is_string($body) ? json_decode($body) : null;
         if ($status < 200 || $status >= 300 || !is_object($tokens)) {

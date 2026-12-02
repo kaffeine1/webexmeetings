@@ -97,7 +97,17 @@ if ($webexmeeting->recurring) {
     echo '<p><span class="badge badge-info">' . get_string('recurringmeeting', 'webexmeetings') . '</span></p>';
 }
 
-if (!$ended && !empty($webexmeeting->meeting_id) && \mod_webexmeetings\local\meeting_host::can_start($context)) {
+if ($webexmeeting->scheduled_type === \mod_webexmeetings\local\meeting_type::WEBINAR) {
+    echo \html_writer::tag('p', get_string('scheduledtypewebinar', 'mod_webexmeetings'));
+}
+$huburl = \mod_webexmeetings\local\meeting_host::webinar_hub_url($webexmeeting, $context, $now);
+if ($huburl !== null) {
+    echo $OUTPUT->action_link($huburl, get_string('openwebexhub', 'mod_webexmeetings'), null,
+        ['class' => 'btn btn-secondary', 'target' => '_blank', 'rel' => 'noopener noreferrer']);
+}
+if (\mod_webexmeetings\local\meeting_access::start_error($webexmeeting, $now) === null &&
+        !empty($webexmeeting->meeting_id) &&
+        \mod_webexmeetings\local\meeting_host::can_start($context, $webexmeeting->scheduled_type)) {
     $starturl = new moodle_url('/mod/webexmeetings/start.php', ['id' => $cm->id]);
     echo $OUTPUT->single_button($starturl, get_string('startmeetingashost', 'webexmeetings'), 'post');
 }
@@ -122,6 +132,42 @@ if ($ended) {
 echo '</div>';
 echo '</div>';
 
+// Webinar speakers and coordinators taken from course assignments (#46), for the support team.
+if ($webexmeeting->scheduled_type === \mod_webexmeetings\local\meeting_type::WEBINAR
+        && has_capability('mod/webexmeetings:managemeeting', $context)) {
+    echo '<div class="webexmeeting-webinar-roles card mt-4"><div class="card-body">';
+    echo $OUTPUT->heading(get_string('webinarroles', 'webexmeetings'), 5, 'card-title');
+    if (time() >= (int)$webexmeeting->start_time) {
+        echo $OUTPUT->notification(get_string('webinarrolesfrozen', 'webexmeetings'), 'info', false);
+    }
+    $invitees = $DB->get_records('webexmeetings_invitees', ['meetingid' => $webexmeeting->id], 'role ASC, email ASC');
+    if (!$invitees) {
+        echo html_writer::tag('p', get_string('webinarrolesnone', 'webexmeetings'), ['class' => 'text-muted']);
+    } else {
+        $namefields = \core_user\fields::for_name()->get_sql('', false, '', '', false)->selects;
+        $people = $DB->get_records_list('user', 'id', array_column($invitees, 'userid'), '', 'id, ' . $namefields);
+        $table = new html_table();
+        $table->attributes['class'] = 'generaltable table-sm';
+        $table->head = [get_string('name'), get_string('email'), get_string('role'),
+            get_string('webinarrolestate', 'webexmeetings'), get_string('webinarroleupdated', 'webexmeetings')];
+        foreach ($invitees as $invitee) {
+            $status = get_string('webinarrolestatus_' . $invitee->status, 'webexmeetings');
+            if (!empty($invitee->message)) {
+                $status .= html_writer::div(s($invitee->message), 'small text-muted');
+            }
+            $table->data[] = [
+                isset($people[$invitee->userid]) ? fullname($people[$invitee->userid]) : '-',
+                s($invitee->email),
+                get_string('webinarrole' . $invitee->role, 'webexmeetings'),
+                $status,
+                userdate($invitee->timemodified, get_string('strftimedatetimeshort', 'langconfig')),
+            ];
+        }
+        echo html_writer::table($table);
+    }
+    echo '</div></div>';
+}
+
 // Attendance section for teachers
 if (has_capability('mod/webexmeetings:viewattendance', $context)) {
     echo '<div class="webexmeeting-attendance card mt-4">';
@@ -132,10 +178,13 @@ if (has_capability('mod/webexmeetings:viewattendance', $context)) {
     $attendance = webexmeetings_get_attendance_report($webexmeeting->id);
     
     if (!empty($attendance)) {
+        $technicaluser = \mod_webexmeetings\local\attendance_roles::technical_userid();
+        $roles = \mod_webexmeetings\local\attendance_roles::for_course(context_course::instance($course->id));
         echo '<table class="table table-sm table-striped">';
         echo '<thead><tr>';
         echo '<th>' . get_string('name') . '</th>';
         echo '<th>' . get_string('email') . '</th>';
+        echo '<th>' . get_string('role') . '</th>';
         echo '<th>' . get_string('jointime', 'webexmeetings') . '</th>';
         echo '<th>' . get_string('leavetime', 'webexmeetings') . '</th>';
         echo '<th>' . get_string('duration', 'webexmeetings') . '</th>';
@@ -143,9 +192,11 @@ if (has_capability('mod/webexmeetings:viewattendance', $context)) {
         echo '<tbody>';
         
         foreach ($attendance as $record) {
+            $technical = (int)$record->id === $technicaluser;
             echo '<tr>';
-            echo '<td>' . fullname($record) . '</td>';
-            echo '<td>' . $record->email . '</td>';
+            echo '<td>' . s($technical ? get_string('technicalwebexname', 'mod_webexmeetings') : fullname($record)) . '</td>';
+            echo '<td>' . ($technical ? '-' : s($record->email)) . '</td>';
+            echo '<td>' . s($roles[$record->id] ?? '-') . '</td>';
             echo '<td>' . ($record->join_time ? userdate($record->join_time, '%H:%M:%S %d/%m/%Y') : '-') . '</td>';
             echo '<td>' . ($record->leave_time ? userdate($record->leave_time, '%H:%M:%S %d/%m/%Y') : '-') . '</td>';
             echo '<td>' . ($record->duration ? format_time($record->duration) : '-') . '</td>';

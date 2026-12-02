@@ -34,7 +34,21 @@ final class meeting_access {
         return 'meetinginprogress';
     }
 
-    /** Enforce the same rule on direct join and organiser requests. */
+    /** @return string|null Error string if Faddy cannot request the organiser link yet. */
+    public static function start_error(\stdClass $meeting, ?int $now = null): ?string {
+        $now = $now ?? time();
+        if (self::has_ended($meeting, $now)) {
+            return 'meetingaccessended';
+        }
+        // Webex does not issue webinar links before its allowed start window.
+        if (($meeting->scheduled_type ?? meeting_type::MEETING) === meeting_type::WEBINAR &&
+                ((int)$meeting->start_time <= 0 || $now < (int)$meeting->start_time)) {
+            return 'webinarstarttooearly';
+        }
+        return null;
+    }
+
+    /** Enforce the end time on direct join requests. */
     public static function require_open(\stdClass $meeting, int $cmid): void {
         if (self::has_ended($meeting)) {
             throw new \moodle_exception('meetingaccessended', 'mod_webexmeetings',

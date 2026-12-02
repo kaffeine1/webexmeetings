@@ -37,7 +37,7 @@ class webex_api {
         return 'https://example.webex.com/personal/synthetic';
     }
 
-    public function get_start_link(string $meetingid): string {
+    public function get_start_link(string $meetingid, string $type = \mod_webexmeetings\local\meeting_type::MEETING): string {
         throw new \coding_exception('Unexpected organiser API call in the synthetic browser fixture');
     }
 }

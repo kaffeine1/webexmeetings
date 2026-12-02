@@ -99,6 +99,43 @@ if ($ADMIN->fulltree) {
         PARAM_TEXT
     ));
     
+    $settings->add(new admin_setting_configtext(
+        'mod_webexmeetings/webinar_template_id',
+        get_string('webinartemplateid', 'mod_webexmeetings'),
+        get_string('webinartemplateid_desc', 'mod_webexmeetings'),
+        '',
+        PARAM_TEXT
+    ));
+
+    $settings->add(new admin_setting_configcheckbox(
+        'mod_webexmeetings/webinar_use_default_template',
+        get_string('webinarusedefaulttemplate', 'mod_webexmeetings'),
+        get_string('webinarusedefaulttemplate_desc', 'mod_webexmeetings'),
+        0
+    ));
+
+    $settings->add(new admin_setting_configtextarea(
+        'mod_webexmeetings/webinar_role_map',
+        get_string('webinarrolemap', 'mod_webexmeetings'),
+        get_string('webinarrolemap_desc', 'mod_webexmeetings'),
+        \mod_webexmeetings\local\webinar_roles::DEFAULT_MAP,
+        PARAM_RAW_TRIMMED
+    ));
+
+    $settings->add(new admin_setting_heading('mod_webexmeetings/hostbuttonroles',
+        get_string('hostbuttonroles', 'mod_webexmeetings'), ''));
+    $rolechoices = static fn(): array => during_initial_install() ? [] :
+        role_fix_names(get_all_roles(), null, ROLENAME_ORIGINAL, true);
+    foreach (['webinar_hub_roles' => 'webinarhubroles', 'meeting_start_roles' => 'meetingstartroles'] as $key => $label) {
+        $custom = 'mod_webexmeetings/use_custom_' . $key;
+        $settings->add(new admin_setting_configcheckbox($custom,
+            get_string($label . '_custom', 'mod_webexmeetings'), get_string($label . '_desc', 'mod_webexmeetings'), 0));
+        $settings->add(new admin_setting_configmulticheckbox('mod_webexmeetings/' . $key,
+            get_string($label, 'mod_webexmeetings'), get_string('hostbuttonroles_empty', 'mod_webexmeetings'),
+            [], $rolechoices));
+        $settings->hide_if('mod_webexmeetings/' . $key, $custom);
+    }
+
     // Default Host Email
     $settings->add(new admin_setting_configtext(
         'mod_webexmeetings/api_host_email',
@@ -122,13 +159,42 @@ if ($ADMIN->fulltree) {
         get_string('personalizedjoin', 'mod_webexmeetings'),
         get_string('personalizedjoin_desc', 'mod_webexmeetings'), 0));
 
-    // Heading: Default meeting settings
+    $settings->add(new admin_setting_configtext('mod_webexmeetings/technical_host_userid',
+        get_string('technicalhostuserid', 'mod_webexmeetings'),
+        get_string('technicalhostuserid_desc', 'mod_webexmeetings'), 0, PARAM_INT));
+
+    // Activity form settings.
     $settings->add(new admin_setting_heading(
         'mod_webexmeetings/defaultsheading',
-        get_string('defaultsettings', 'webexmeetings'),
-        get_string('defaultsettings_desc', 'webexmeetings')
+        get_string('activityformsettings', 'mod_webexmeetings'),
+        get_string('activityformsettings_desc', 'mod_webexmeetings')
     ));
     
+    $settings->add(new admin_setting_configselect(
+        'mod_webexmeetings/default_scheduled_type',
+        get_string('defaultscheduledtype', 'mod_webexmeetings'),
+        get_string('scheduledtype_help', 'mod_webexmeetings'),
+        'meeting',
+        [
+            'meeting' => get_string('scheduledtypemeeting', 'mod_webexmeetings'),
+            'webinar' => get_string('scheduledtypewebinar', 'mod_webexmeetings'),
+        ]
+    ));
+
+    foreach ([
+        'hide_recurring_meeting' => 'hiderecurringmeeting',
+        'hide_meeting_password' => 'hidemeetingpassword',
+        'hide_track_attendance' => 'hidetrackattendance',
+        'hide_min_duration' => 'hideminduration',
+    ] as $setting => $label) {
+        $settings->add(new admin_setting_configcheckbox(
+            'mod_webexmeetings/' . $setting,
+            get_string($label, 'mod_webexmeetings'),
+            get_string($label . '_desc', 'mod_webexmeetings'),
+            0
+        ));
+    }
+
     // Default track attendance
     $settings->add(new admin_setting_configcheckbox(
         'mod_webexmeetings/default_track_attendance',
@@ -138,20 +204,12 @@ if ($ADMIN->fulltree) {
     ));
     
     // Default minimum duration
-    $duroptions = array(
-        0 => get_string('nominimum', 'webexmeetings'),
-        5 => '5 ' . get_string('minutes'),
-        10 => '10 ' . get_string('minutes'),
-        15 => '15 ' . get_string('minutes'),
-        30 => '30 ' . get_string('minutes'),
-        60 => '60 ' . get_string('minutes'),
-    );
     $settings->add(new admin_setting_configselect(
         'mod_webexmeetings/default_min_duration',
         get_string('defaultminduration', 'webexmeetings'),
         get_string('defaultminduration_desc', 'webexmeetings'),
         10,
-        $duroptions
+        \mod_webexmeetings\local\activity_form_preferences::min_duration_options()
     ));
     
     foreach (['participants', 'assignees'] as $audience) {

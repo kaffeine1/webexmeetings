@@ -24,6 +24,10 @@
 
 namespace mod_webexmeetings\external;
 
+use mod_webexmeetings\local\activity_form_preferences;
+use mod_webexmeetings\local\meeting_type;
+use mod_webexmeetings\local\webinar_roles;
+
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->libdir . '/filelib.php');
@@ -110,6 +114,9 @@ class webex_api {
             case 'PUT':
                 $response = $curl->put($url, json_encode($data), $options);
                 break;
+            case 'PATCH':
+                $response = $curl->patch($url, json_encode($data), $options);
+                break;
             case 'DELETE':
                 $response = $curl->delete($url, [], $options);
                 break;
@@ -118,6 +125,21 @@ class webex_api {
         }
         $status = (int)($curl->get_info()['http_code'] ?? 0);
         if ($response === false || $status < 200 || $status >= 300) {
+            if ($status === 403) {
+                $path = (string)parse_url($url, PHP_URL_PATH);
+                preg_match('~\A(/v1/[a-z]+)(?:/|\z)~i', $path, $resource);
+                $operation = $method . ' ' . ($path === '/v1/meetings/join' ? $path : ($resource[1] ?? '/v1'));
+                $sensitive = [$this->access_token];
+                if ($data !== null) {
+                    array_walk_recursive($data, static function ($value, $key) use (&$sensitive): void {
+                        if (preg_match('/email|name|password|token|secret/i', (string)$key)) {
+                            $sensitive[] = $value;
+                        }
+                    });
+                }
+                \mod_webexmeetings\local\webex_diagnostics::log_forbidden($operation, $response, $curl->getResponse(),
+                    $sensitive);
+            }
             throw new \Exception('Webex API request failed (HTTP ' . $status . ')');
         }
         $body = ($response === '' || $response === null) ? null : json_decode($response);
@@ -168,6 +190,11 @@ class webex_api {
      * @return stdClass|false
      */
     public function create_meeting($meeting_data) {
+        $type = $meeting_data->scheduled_type ?? meeting_type::MEETING;
+        $error = meeting_type::creation_error($type, !empty($meeting_data->recurring));
+        if ($error !== null) {
+            throw new \moodle_exception($error, 'mod_webexmeetings');
+        }
         $url = self::API_BASE_URL . '/meetings';
         
         // Convert Moodle times to ISO format
@@ -184,6 +211,16 @@ class webex_api {
             'allowAnyUserToBeCoHost' => false,
         );
 
+        if ($type === meeting_type::WEBINAR) {
+            $meeting['scheduledType'] = meeting_type::WEBINAR;
+            $meeting['enabledWebcastView'] = false;
+            $meeting['enabledJoinBeforeHost'] = false;
+            $templateid = meeting_type::webinar_template_id();
+            if ($templateid !== '') {
+                $meeting['templateId'] = $templateid;
+            }
+        }
+
         // Add site URL if configured
         $site_url = get_config('mod_webexmeetings', 'site_url');
         if (!empty($site_url)) {
@@ -191,7 +228,7 @@ class webex_api {
         }
         
         // Add password if specified
-        if (!empty($meeting_data->meeting_password)) {
+        if (!activity_form_preferences::hides('meeting_password') && !empty($meeting_data->meeting_password)) {
             $meeting['password'] = $meeting_data->meeting_password;
         }
         
@@ -209,6 +246,9 @@ class webex_api {
         $result = $this->request('POST', $url, $meeting)['body'];
         if (!is_object($result) || empty($result->id) || empty($result->webLink)) {
             throw new \Exception('Webex API did not return a meeting ID and join link');
+        }
+        if ($type === meeting_type::WEBINAR && ($result->scheduledType ?? null) !== meeting_type::WEBINAR) {
+            throw new \moodle_exception('webinartypenotconfirmed', 'mod_webexmeetings');
         }
         return $result;
     }
@@ -232,11 +272,13 @@ class webex_api {
             'end' => gmdate('Y-m-d\TH:i:s\Z', $meeting_data->end_time),
         );
 
-        if (!empty($meeting_data->meeting_password)) {
+        if (!activity_form_preferences::hides('meeting_password') && !empty($meeting_data->meeting_password)) {
             $update_data['password'] = $meeting_data->meeting_password;
         }
 
-        $this->request('PUT', $url, $update_data);
+        // A partial webinar update must not reapply or replace the scheduling template.
+        $method = ($meeting_data->scheduled_type ?? '') === meeting_type::WEBINAR ? 'PATCH' : 'PUT';
+        $this->request($method, $url, $update_data);
         return true;
     }
     
@@ -388,13 +430,90 @@ class webex_api {
      * @param string $meetingid ID from the local activity, not user input.
      * @return string Validated Webex HTTPS start URL.
      */
-    public function get_start_link(string $meetingid): string {
+    /**
+     * Webex invitees of one meeting or webinar.
+     *
+     * @param string $meetingid Webex meeting id.
+     * @return array Invitee objects with id, email, coHost and panelist.
+     */
+    public function list_invitees(string $meetingid): array {
+        $query = http_build_query(['meetingId' => $meetingid, 'max' => 100], '', '&', PHP_QUERY_RFC3986);
+        return $this->list_items(self::API_BASE_URL . '/meetingInvitees?' . $query, '/v1/meetingInvitees');
+    }
+
+    /**
+     * Invite a webinar speaker or coordinator without Webex sending any email.
+     *
+     * @param string $meetingid Webex meeting id.
+     * @param string $email Invitee email.
+     * @param string $displayname Name shown in Webex.
+     * @param string $role webinar_roles::PANELIST or webinar_roles::COHOST.
+     * @return \stdClass Webex invitee, including the coHost flag Webex accepted.
+     */
+    public function create_invitee(string $meetingid, string $email, string $displayname, string $role): \stdClass {
+        $data = ['meetingId' => $meetingid] + self::invitee_body($email, $displayname, $role);
+        return self::validated_invitee($this->request('POST', self::API_BASE_URL . '/meetingInvitees', $data)['body']);
+    }
+
+    /**
+     * Change the Webex role of an existing invitee, without Webex sending any email.
+     *
+     * @param string $inviteeid Webex invitee id.
+     * @param string $email Invitee email.
+     * @param string $displayname Name shown in Webex.
+     * @param string $role webinar_roles::PANELIST or webinar_roles::COHOST.
+     * @return \stdClass Webex invitee.
+     */
+    public function update_invitee(string $inviteeid, string $email, string $displayname, string $role): \stdClass {
+        $url = self::API_BASE_URL . '/meetingInvitees/' . rawurlencode($inviteeid);
+        return self::validated_invitee($this->request('PUT', $url, self::invitee_body($email, $displayname, $role))['body']);
+    }
+
+    /**
+     * Remove an invitee without notifying them. An invitee already removed in Webex is not an error.
+     *
+     * @param string $inviteeid Webex invitee id.
+     */
+    public function delete_invitee(string $inviteeid): void {
+        try {
+            $this->request('DELETE', self::API_BASE_URL . '/meetingInvitees/' . rawurlencode($inviteeid) . '?sendEmail=false');
+        } catch (\Exception $e) {
+            if (!str_contains($e->getMessage(), '(HTTP 404)')) {
+                throw $e;
+            }
+        }
+    }
+
+    /** Request body shared by invitee creation and update. Webinar coordinators are also panelists. */
+    private static function invitee_body(string $email, string $displayname, string $role): array {
+        if (!in_array($role, [webinar_roles::PANELIST, webinar_roles::COHOST], true)) {
+            throw new \coding_exception('Unsupported Webex webinar role');
+        }
+        return [
+            'email' => $email,
+            'displayName' => $displayname,
+            'coHost' => $role === webinar_roles::COHOST,
+            'panelist' => true,
+            'sendEmail' => false,
+        ];
+    }
+
+    /** @param mixed $body Webex response. @return \stdClass Invitee with an id. */
+    private static function validated_invitee($body): \stdClass {
+        if (!is_object($body) || empty($body->id) || !is_string($body->id)) {
+            throw new \Exception('Webex API did not return an invitee ID');
+        }
+        return $body;
+    }
+
+    public function get_start_link(string $meetingid, string $type = meeting_type::MEETING): string {
         if (trim($meetingid) === '') {
             throw new \moodle_exception('nomeetingid', 'mod_webexmeetings');
         }
         $data = ['meetingId' => $meetingid, 'joinDirectly' => false, 'expirationMinutes' => 5];
         $config = \mod_webexmeetings\local\oauth::configuration();
-        if (($config->oauth_scope_profile ?? 'host') === 'organization' && !empty($config->api_host_email)) {
+        if ($type === meeting_type::MEETING && ($config->oauth_scope_profile ?? 'host') === 'organization' &&
+                !empty($config->api_host_email)) {
             $data['hostEmail'] = $config->api_host_email;
         }
         $response = $this->request('POST', self::API_BASE_URL . '/meetings/join', $data)['body'];

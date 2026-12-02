@@ -5,6 +5,7 @@
 namespace mod_webexmeetings;
 
 use mod_webexmeetings\local\meeting_access;
+use mod_webexmeetings\local\meeting_type;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -32,6 +33,17 @@ final class meeting_access_test extends \advanced_testcase {
         $this->assertSame('meetingnotstarted', meeting_access::status($meeting, 999));
         $this->assertFalse(meeting_access::has_ended($meeting, 2001));
         $this->assertSame('recurringmeeting', meeting_access::status($meeting, 2001));
+    }
+
+    public function test_webinar_start_is_available_only_in_its_scheduled_window(): void {
+        $meeting = (object)['start_time' => 1000, 'end_time' => 2000, 'recurring' => 0,
+            'scheduled_type' => meeting_type::WEBINAR];
+        $this->assertSame('webinarstarttooearly', meeting_access::start_error($meeting, 999));
+        $this->assertNull(meeting_access::start_error($meeting, 1000));
+        $this->assertNull(meeting_access::start_error($meeting, 1999));
+        $this->assertSame('meetingaccessended', meeting_access::start_error($meeting, 2000));
+        $meeting->scheduled_type = meeting_type::MEETING;
+        $this->assertNull(meeting_access::start_error($meeting, 999));
     }
 
     public function test_invalid_end_is_not_an_unlimited_entry_window(): void {

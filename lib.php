@@ -24,6 +24,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+use mod_webexmeetings\local\activity_form_preferences;
+use mod_webexmeetings\local\meeting_type;
+
 /**
  * Add webexmeetings instance
  *
@@ -33,6 +36,12 @@ defined('MOODLE_INTERNAL') || die();
  */
 function webexmeetings_add_instance($data, $mform = null) {
     global $DB, $USER;
+    $data->scheduled_type = $data->scheduled_type ?? meeting_type::MEETING;
+    $error = meeting_type::creation_error($data->scheduled_type, !empty($data->recurring));
+    if ($error !== null) {
+        throw new \moodle_exception($error, 'mod_webexmeetings');
+    }
+    activity_form_preferences::apply($data, true);
     
     $data->timecreated = time();
     \mod_webexmeetings\local\recording_disclaimer::apply_defaults($data);
@@ -66,6 +75,11 @@ function webexmeetings_add_instance($data, $mform = null) {
     ));
     $event->trigger();
     
+    if ($data->scheduled_type === meeting_type::WEBINAR) {
+        // Invite the course's speakers and coordinators through the task queue (#46).
+        \mod_webexmeetings\local\webinar_roles_sync::queue_for_course((int)$data->course);
+    }
+
     return $data->id;
 }
 
@@ -84,7 +98,15 @@ function webexmeetings_update_instance($data, $mform = null) {
     
     // Preserve host_email and meeting_id
     $existing = $DB->get_record('webexmeetings', ['id' => $data->id],
-        'host_email, meeting_id, siteurl, password', MUST_EXIST);
+        'host_email, meeting_id, siteurl, password, scheduled_type', MUST_EXIST);
+    if (isset($data->scheduled_type) && $data->scheduled_type !== $existing->scheduled_type) {
+        throw new \moodle_exception('scheduledtypeimmutable', 'mod_webexmeetings');
+    }
+    $data->scheduled_type = $existing->scheduled_type;
+    if ($data->scheduled_type === meeting_type::WEBINAR && !empty($data->recurring)) {
+        throw new \moodle_exception('webinarrecurringunsupported', 'mod_webexmeetings');
+    }
+    activity_form_preferences::apply($data, false);
     $data->host_email = $existing->host_email;
     $data->siteurl = $existing->siteurl;
     
@@ -101,7 +123,12 @@ function webexmeetings_update_instance($data, $mform = null) {
             webexmeetings_extract_error_message($e));
     }
     
-    return $DB->update_record('webexmeetings', $data);
+    $updated = $DB->update_record('webexmeetings', $data);
+    if ($data->scheduled_type === meeting_type::WEBINAR) {
+        // A new start time can reopen role changes; the task applies the current assignments (#46).
+        \mod_webexmeetings\local\webinar_roles_sync::queue_for_course((int)$data->course);
+    }
+    return $updated;
 }
 
 /**
@@ -131,6 +158,7 @@ function webexmeetings_delete_instance($id) {
     $DB->delete_records('webexmeetings_attendance', array('meetingid' => $id));
     $DB->delete_records('webexmeetings_sessions', array('meetingid' => $id));
     $DB->delete_records('webexmeetings_unmatched', array('meetingid' => $id));
+    $DB->delete_records('webexmeetings_invitees', ['meetingid' => $id]);
     
     // Delete meeting record
     $DB->delete_records('webexmeetings', array('id' => $id));

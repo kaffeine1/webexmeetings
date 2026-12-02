@@ -12,6 +12,9 @@ require_login($course, true, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/webexmeetings:view', $context);
 \mod_webexmeetings\local\meeting_access::require_open($meeting, (int)$cm->id);
+if ((int)$USER->id === \mod_webexmeetings\local\attendance_roles::technical_userid()) {
+    throw new moodle_exception('technicalhostpersonaljoin', 'mod_webexmeetings');
+}
 $action = new moodle_url('/mod/webexmeetings/join.php', ['id' => $cm->id]);
 $PAGE->set_url($action);
 $PAGE->set_context($context);

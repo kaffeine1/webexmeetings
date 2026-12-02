@@ -49,6 +49,14 @@ $attendance = webexmeetings_get_attendance_report($webexmeeting->id);
 
 // Get enrolled users for comparison
 $enrolled = get_enrolled_users($context, '', 0, 'u.id, u.firstname, u.lastname, u.email');
+$technicaluser = \mod_webexmeetings\local\attendance_roles::technical_userid();
+$roles = \mod_webexmeetings\local\attendance_roles::for_course(context_course::instance($course->id));
+// Include recorded course assignees even when assigned a role without a Moodle enrolment.
+foreach ($attendance as $userid => $record) {
+    if (!isset($enrolled[$userid]) && isset($roles[$userid])) {
+        $enrolled[$userid] = $record;
+    }
+}
 
 // Handle export
 if (!empty($export) && has_capability('mod/webexmeetings:exportattendance', $context)) {
@@ -70,21 +78,24 @@ if (!empty($export) && has_capability('mod/webexmeetings:exportattendance', $con
             get_string('leavetime', 'webexmeetings'),
             get_string('duration', 'webexmeetings'),
             get_string('sessions', 'webexmeetings'),
-            get_string('status')
+            get_string('status'),
+            get_string('role')
         ), ';');
         
         foreach ($enrolled as $user) {
             $att = isset($attendance[$user->id]) ? $attendance[$user->id] : null;
+            $technical = (int)$user->id === $technicaluser;
             
             fputcsv($output, array(
-                $user->firstname,
-                $user->lastname,
-                $user->email,
+                $technical ? get_string('technicalwebexname', 'mod_webexmeetings') : $user->firstname,
+                $technical ? '' : $user->lastname,
+                $technical ? '' : $user->email,
                 $att ? userdate($att->join_time, '%H:%M:%S %d/%m/%Y') : '-',
                 $att ? ($att->leave_time ? userdate($att->leave_time, '%H:%M:%S %d/%m/%Y') : '-') : '-',
                 $att ? format_time($att->duration) : '-',
                 $att ? $att->session_count : '0',
-                $att ? get_string('present', 'webexmeetings') : get_string('absent', 'webexmeetings')
+                $att ? get_string('present', 'webexmeetings') : get_string('absent', 'webexmeetings'),
+                $roles[$user->id] ?? ''
             ), ';');
         }
         
@@ -119,8 +130,8 @@ echo '</div>';
 echo '</div>';
 
 // Summary stats
-$total_enrolled = count($enrolled);
-$total_present = count($attendance);
+$total_enrolled = count($enrolled) - (int)isset($enrolled[$technicaluser]);
+$total_present = count(array_intersect_key($attendance, $enrolled)) - (int)isset($attendance[$technicaluser]);
 $total_absent = $total_enrolled - $total_present;
 $attendance_percent = $total_enrolled > 0 ? round(($total_present / $total_enrolled) * 100, 1) : 0;
 
@@ -144,6 +155,7 @@ echo '<table class="table table-striped table-hover">';
 echo '<thead class="thead-dark"><tr>';
 echo '<th>' . get_string('name') . '</th>';
 echo '<th>' . get_string('email') . '</th>';
+echo '<th>' . get_string('role') . '</th>';
 echo '<th>' . get_string('status') . '</th>';
 echo '<th>' . get_string('jointime', 'webexmeetings') . '</th>';
 echo '<th>' . get_string('leavetime', 'webexmeetings') . '</th>';
@@ -155,10 +167,12 @@ echo '<tbody>';
 
 foreach ($enrolled as $user) {
     $att = isset($attendance[$user->id]) ? $attendance[$user->id] : null;
+    $technical = (int)$user->id === $technicaluser;
     
     echo '<tr>';
-    echo '<td>' . fullname($user) . '</td>';
-    echo '<td>' . $user->email . '</td>';
+    echo '<td>' . s($technical ? get_string('technicalwebexname', 'mod_webexmeetings') : fullname($user)) . '</td>';
+    echo '<td>' . ($technical ? '-' : s($user->email)) . '</td>';
+    echo '<td>' . s($roles[$user->id] ?? '-') . '</td>';
     
     if ($att) {
         echo '<td><span class="badge badge-success">' . get_string('present', 'webexmeetings') . '</span></td>';

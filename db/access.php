@@ -96,6 +96,14 @@ $capabilities = array(
         )
     ),
 
+    // Assign explicitly: some course assignment roles also have the manager archetype.
+    'mod/webexmeetings:startwebinar' => [
+        'riskbitmask' => RISK_CONFIG,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [],
+    ],
+
     // Ability to sync attendance data from Webex
     'mod/webexmeetings:syncattendance' => array(
         'riskbitmask' => RISK_CONFIG,

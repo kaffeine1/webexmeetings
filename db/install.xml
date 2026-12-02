@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/webexmeetings/db" VERSION="20261104" COMMENT="XMLDB file for Moodle mod_webexmeetings">
+<XMLDB PATH="mod/webexmeetings/db" VERSION="20261119" COMMENT="XMLDB file for Moodle mod_webexmeetings">
   <TABLES>
     <TABLE NAME="webexmeetings" COMMENT="Stores Webex meeting instances">
       <FIELDS>
@@ -15,6 +15,7 @@
         <FIELD NAME="password" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Meeting password"/>
         <FIELD NAME="start_time" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Meeting start time"/>
         <FIELD NAME="end_time" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Meeting end time"/>
+        <FIELD NAME="scheduled_type" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="meeting" SEQUENCE="false"/>
         <FIELD NAME="recurring" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Is recurring meeting"/>
         <FIELD NAME="track_attendance" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="Track attendance"/>
         <FIELD NAME="min_duration" TYPE="int" LENGTH="10" NOTNULL="false" DEFAULT="10" SEQUENCE="false" COMMENT="Minimum duration in minutes for attendance"/>
@@ -97,6 +98,27 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="meeting_email" UNIQUE="false" FIELDS="meetingid, webex_email"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="webexmeetings_invitees" COMMENT="Webex webinar panelists and cohosts managed from course assignments">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="meetingid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Faddy user holding the assignment"/>
+        <FIELD NAME="email" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false" COMMENT="Lower-case email sent to Webex"/>
+        <FIELD NAME="role" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="panelist or cohost"/>
+        <FIELD NAME="inviteeid" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Webex invitee id"/>
+        <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="synced" SEQUENCE="false" COMMENT="synced, cohost_downgraded or error"/>
+        <FIELD NAME="message" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Last warning or error"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="meetingid" TYPE="foreign" FIELDS="meetingid" REFTABLE="webexmeetings" REFFIELDS="id"/>
+        <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="meeting_email" UNIQUE="true" FIELDS="meetingid, email"/>
       </INDEXES>
     </TABLE>
   </TABLES>

@@ -59,5 +59,38 @@ function xmldb_webexmeetings_upgrade($oldversion) {
         // Core registers the dedicated host capability; OAuth configuration is unchanged.
         upgrade_mod_savepoint(true, 2026111700, 'webexmeetings');
     }
+    if ($oldversion < 2026111900) {
+        $table = new xmldb_table('webexmeetings');
+        $field = new xmldb_field('scheduled_type', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, 'meeting', 'end_time');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026111900, 'webexmeetings');
+    }
+    if ($oldversion < 2026112000) {
+        // Webinar panelists and cohosts managed from course assignments (#46).
+        $table = new xmldb_table('webexmeetings_invitees');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('meetingid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('email', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('role', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('inviteeid', XMLDB_TYPE_CHAR, '255', null, null, null, null);
+        $table->add_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'synced');
+        $table->add_field('message', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('meetingid', XMLDB_KEY_FOREIGN, ['meetingid'], 'webexmeetings', ['id']);
+        $table->add_key('userid', XMLDB_KEY_FOREIGN, ['userid'], 'user', ['id']);
+        $table->add_index('meeting_email', XMLDB_INDEX_UNIQUE, ['meetingid', 'email']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+        upgrade_mod_savepoint(true, 2026112000, 'webexmeetings');
+    }
+    if ($oldversion < 2026112400) {
+        // The core registers the webinar start capability without granting it to course roles.
+        upgrade_mod_savepoint(true, 2026112400, 'webexmeetings');
+    }
     return true;
 }

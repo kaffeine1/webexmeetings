@@ -58,6 +58,11 @@ class provider implements
             'duration' => 'privacy:metadata:webexmeetings_sessions:duration',
             'ip_address' => 'privacy:metadata:webexmeetings_sessions:ip_address',
         ], 'privacy:metadata:webexmeetings_sessions');
+        $collection->add_database_table('webexmeetings_invitees', [
+            'userid' => 'privacy:metadata:webexmeetings_invitees:userid',
+            'email' => 'privacy:metadata:webexmeetings_invitees:email',
+            'role' => 'privacy:metadata:webexmeetings_invitees:role',
+        ], 'privacy:metadata:webexmeetings_invitees');
 
         $collection->add_external_location_link('webex', [
             'email' => 'privacy:metadata:webex:email',
@@ -91,6 +96,8 @@ class provider implements
         ];
 
         $contextlist->add_from_sql($sql, $params);
+        $contextlist->add_from_sql(str_replace('{webexmeetings_attendance} wa', '{webexmeetings_invitees} wa', $sql),
+            $params);
 
         return $contextlist;
     }
@@ -116,6 +123,8 @@ class provider implements
 
         $params = ['cmid' => $context->instanceid];
         $userlist->add_from_sql('userid', $sql, $params);
+        $userlist->add_from_sql('userid',
+            str_replace('{webexmeetings_attendance} wa', '{webexmeetings_invitees} wa', $sql), $params);
     }
 
     /**
@@ -146,6 +155,7 @@ class provider implements
 
         $DB->delete_records('webexmeetings_sessions', ['meetingid' => $cm->instance]);
         $DB->delete_records('webexmeetings_attendance', ['meetingid' => $cm->instance]);
+        $DB->delete_records('webexmeetings_invitees', ['meetingid' => $cm->instance]);
     }
 
     /**
@@ -168,6 +178,7 @@ class provider implements
             }
             $DB->delete_records('webexmeetings_sessions', ['meetingid' => $cm->instance, 'userid' => $userid]);
             $DB->delete_records('webexmeetings_attendance', ['meetingid' => $cm->instance, 'userid' => $userid]);
+            $DB->delete_records('webexmeetings_invitees', ['meetingid' => $cm->instance, 'userid' => $userid]);
         }
     }
 
@@ -200,6 +211,8 @@ class provider implements
         $DB->delete_records_select('webexmeetings_sessions',
             "meetingid = :meetingid AND userid $usersql", $params);
         $DB->delete_records_select('webexmeetings_attendance',
+            "meetingid = :meetingid AND userid $usersql", $params);
+        $DB->delete_records_select('webexmeetings_invitees',
             "meetingid = :meetingid AND userid $usersql", $params);
     }
 }

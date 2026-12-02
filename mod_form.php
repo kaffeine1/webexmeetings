@@ -24,6 +24,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+use mod_webexmeetings\local\activity_form_preferences;
+use mod_webexmeetings\local\meeting_type;
+
 require_once($CFG->dirroot.'/course/moodleform_mod.php');
 
 /**
@@ -57,6 +60,21 @@ class mod_webexmeetings_mod_form extends moodleform_mod {
         
         // Meeting schedule section
         $mform->addElement('header', 'scheduling', get_string('scheduling', 'webexmeetings'));
+
+        $types = [
+            meeting_type::MEETING => get_string('scheduledtypemeeting', 'mod_webexmeetings'),
+            meeting_type::WEBINAR => get_string('scheduledtypewebinar', 'mod_webexmeetings'),
+        ];
+        $currenttype = $this->current->scheduled_type ?? meeting_type::MEETING;
+        if (empty($this->_instance)) {
+            $mform->addElement('select', 'scheduled_type', get_string('scheduledtype', 'mod_webexmeetings'), $types);
+            $mform->setType('scheduled_type', PARAM_ALPHA);
+            $mform->setDefault('scheduled_type', meeting_type::default_for_creation());
+            $mform->addHelpButton('scheduled_type', 'scheduledtype', 'mod_webexmeetings');
+        } else {
+            $mform->addElement('static', 'scheduled_type_display', get_string('scheduledtype', 'mod_webexmeetings'),
+                $types[$currenttype]);
+        }
         
         // Start time
         $mform->addElement('date_time_selector', 'start_time', get_string('starttime', 'webexmeetings'));
@@ -67,35 +85,44 @@ class mod_webexmeetings_mod_form extends moodleform_mod {
         $mform->setDefault('end_time', time() + 7200); // Default to 2 hours from now
         
         // Meeting password (optional)
-        $mform->addElement('text', 'meeting_password', get_string('meetingpassword', 'webexmeetings'), array('size' => '20'));
-        $mform->setType('meeting_password', PARAM_RAW);
-        $mform->addHelpButton('meeting_password', 'meetingpassword', 'webexmeetings');
+        if (!activity_form_preferences::hides('meeting_password')) {
+            $mform->addElement('text', 'meeting_password', get_string('meetingpassword', 'webexmeetings'), ['size' => '20']);
+            $mform->setType('meeting_password', PARAM_RAW);
+            $mform->addHelpButton('meeting_password', 'meetingpassword', 'webexmeetings');
+        }
         
         // Recurring meeting
-        $mform->addElement('advcheckbox', 'recurring', get_string('recurringmeeting', 'webexmeetings'));
-        $mform->setDefault('recurring', 0);
+        if (!activity_form_preferences::hides('recurring_meeting')
+                && (empty($this->_instance) || $currenttype === meeting_type::MEETING)) {
+            $mform->addElement('advcheckbox', 'recurring', get_string('recurringmeeting', 'webexmeetings'));
+            $mform->setDefault('recurring', 0);
+            if (empty($this->_instance)) {
+                $mform->hideIf('recurring', 'scheduled_type', 'eq', meeting_type::WEBINAR);
+                $mform->disabledIf('recurring', 'scheduled_type', 'eq', meeting_type::WEBINAR);
+            }
+        }
         
         // Attendance tracking section
         $mform->addElement('header', 'attendancesection', get_string('attendancesection', 'webexmeetings'));
         
         // Track attendance
-        $mform->addElement('advcheckbox', 'track_attendance', get_string('trackattendance', 'webexmeetings'));
-        $mform->setDefault('track_attendance', get_config('mod_webexmeetings', 'default_track_attendance'));
-        $mform->addHelpButton('track_attendance', 'trackattendance', 'webexmeetings');
+        $showattendance = !activity_form_preferences::hides('track_attendance');
+        if ($showattendance) {
+            $mform->addElement('advcheckbox', 'track_attendance', get_string('trackattendance', 'webexmeetings'));
+            $mform->setDefault('track_attendance', activity_form_preferences::default_track_attendance());
+            $mform->addHelpButton('track_attendance', 'trackattendance', 'webexmeetings');
+        }
         
         // Minimum duration for attendance
-        $options = array(
-            0 => get_string('nominimum', 'webexmeetings'),
-            5 => '5 ' . get_string('minutes'),
-            10 => '10 ' . get_string('minutes'),
-            15 => '15 ' . get_string('minutes'),
-            30 => '30 ' . get_string('minutes'),
-            60 => '60 ' . get_string('minutes'),
-        );
-        $mform->addElement('select', 'min_duration', get_string('minduration', 'webexmeetings'), $options);
-        $mform->setDefault('min_duration', get_config('mod_webexmeetings', 'default_min_duration'));
-        $mform->addHelpButton('min_duration', 'minduration', 'webexmeetings');
-        $mform->disabledIf('min_duration', 'track_attendance');
+        if (!activity_form_preferences::hides('min_duration')) {
+            $mform->addElement('select', 'min_duration', get_string('minduration', 'webexmeetings'),
+                activity_form_preferences::min_duration_options());
+            $mform->setDefault('min_duration', activity_form_preferences::default_min_duration());
+            $mform->addHelpButton('min_duration', 'minduration', 'webexmeetings');
+            if ($showattendance) {
+                $mform->disabledIf('min_duration', 'track_attendance');
+            }
+        }
         
         foreach (['participants', 'assignees'] as $audience) {
             $field = 'disclaimer_' . $audience;
@@ -120,6 +147,14 @@ class mod_webexmeetings_mod_form extends moodleform_mod {
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
+
+        if (empty($this->_instance)) {
+            $type = $data['scheduled_type'] ?? meeting_type::MEETING;
+            $error = meeting_type::creation_error($type, !empty($data['recurring']));
+            if ($error !== null) {
+                $errors['scheduled_type'] = get_string($error, 'mod_webexmeetings');
+            }
+        }
 
         // Leave time for submission/API processing; do not reject edits of existing meetings.
         if (empty($this->_instance) && (int)$data['start_time'] < time() + MINSECS) {

@@ -1,5 +1,17 @@
 # Webex Local Validation
 
+## Webinar Creation
+
+Run `webinar-creation.spec.ts` after upgrading a disposable Moodle on
+`127.0.0.1`. Set `WEBEX_WEBINAR_QA_FIXTURE` to a private JSON with
+`baseURL`, a synthetic `admin` (username and password), `courseid` and
+`webinarcmid`. Use the English locale and leave the webinar template
+unset. Seed an upcoming webinar activity with a fake meeting ID, OAuth as
+the auth method, and no live credentials. The test uses the real form
+and verifies that a missing template blocks creation, editing shows the
+type as read-only, and direct organiser requests before the scheduled start fail.
+The test never needs a Webex connection or a client tenant.
+
 ## Organiser Permission
 
 `manager-start.spec.ts` uses a separate, disposable Moodle laboratory.

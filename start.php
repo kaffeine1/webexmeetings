@@ -12,14 +12,20 @@ require_login($course, true, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/webexmeetings:view', $context);
 require_capability('mod/webexmeetings:managemeeting', $context);
-if (!\mod_webexmeetings\local\meeting_host::can_start($context)) {
-    throw new moodle_exception('startmeetingnotallowed', 'mod_webexmeetings');
+if (!\mod_webexmeetings\local\meeting_host::can_start($context, $meeting->scheduled_type)) {
+    $error = $meeting->scheduled_type === \mod_webexmeetings\local\meeting_type::WEBINAR
+        ? 'startwebinarnotallowed' : 'startmeetingnotallowed';
+    throw new moodle_exception($error, 'mod_webexmeetings');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     throw new moodle_exception('oauthpostrequired', 'mod_webexmeetings');
 }
 require_sesskey();
-\mod_webexmeetings\local\meeting_access::require_open($meeting, (int)$cm->id);
+$viewurl = new moodle_url('/mod/webexmeetings/view.php', ['id' => $cm->id]);
+$error = \mod_webexmeetings\local\meeting_access::start_error($meeting);
+if ($error !== null) {
+    throw new moodle_exception($error, 'mod_webexmeetings', $viewurl);
+}
 
 $PAGE->set_url('/mod/webexmeetings/start.php', ['id' => $cm->id]);
 $PAGE->set_context($context);
@@ -30,7 +36,7 @@ header('Pragma: no-cache');
 header('Referrer-Policy: no-referrer');
 try {
     $api = new \mod_webexmeetings\external\webex_api();
-    $link = $api->get_start_link((string)$meeting->meeting_id);
+    $link = $api->get_start_link((string)$meeting->meeting_id, $meeting->scheduled_type);
 } catch (Throwable $error) {
     // Do not disclose returned URLs, credentials or upstream exception details.
     throw new moodle_exception('startmeetingunavailable', 'mod_webexmeetings');
